@@ -47,18 +47,51 @@ if ('IntersectionObserver' in window) {
 }
 $('#year').textContent = new Date().getFullYear();
 
-// Product details popup (Escape closes it natively)
-const product = $('#product');
-$$('.details').forEach(btn => btn.onclick = () => {
-  const card = btn.closest('.card'), img = card.querySelector('img'), wa = card.querySelector('a');
-  $('#p-img').src = img.src;
-  $('#p-img').alt = img.alt;
-  $('#p-name').textContent = card.querySelector('h3').textContent;
-  $('#p-desc').textContent = card.querySelector('p').textContent;
-  $('#p-wa').href = wa.href;
-  $('#p-wa').textContent = wa.textContent;
-  product.showModal();
+// Booking request: nothing is saved; the details only go into the WhatsApp message
+const booking = $('#booking'), form = booking.querySelector('form'), fallback = $('#fallback');
+$$('.book').forEach(btn => btn.onclick = () => {
+  form.elements.product.value = btn.dataset.product;
+  $('#variety').hidden = btn.dataset.product !== 'Others';
+  booking.showModal();
 });
-product.querySelector('.x').onclick = () => product.close();
-// A click on the dimmed backdrop targets the dialog itself
-$$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+booking.querySelector('.x').onclick = () => booking.close();
+booking.addEventListener('close', () => { form.reset(); fallback.hidden = true; fallback.removeAttribute('href'); });
+form.addEventListener('input', e => e.target.setCustomValidity(''));
+const cleanMobile = v => v.replace(/[\s-]/g, '').replace(/^(\+91|91(?=\d{10}$)|0)/, '');
+form.onsubmit = e => {
+  e.preventDefault();
+  const v = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, x.trim()]));
+  v.mobile = cleanMobile(v.mobile);
+  const rules = {
+    mobile: [/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number', '10 अंकों का सही मोबाइल नंबर लिखें'],
+    quantity: [/^[1-9]\d*$/, 'Enter a whole number, 1 or more', 'मात्रा 1 या उससे अधिक पूरी संख्या में लिखें'],
+    pin: [/^[1-9]\d{5}$/, 'Enter a valid 6-digit PIN code', '6 अंकों का सही पिन कोड लिखें']
+  };
+  for (const el of form.querySelectorAll('input[required]:not([readonly])')) {
+    const value = v[el.name], rule = rules[el.name];
+    let error = '';
+    if (rule && !rule[0].test(value)) error = rule[hindi ? 2 : 1];
+    else if (!value) error = hindi ? 'यह जानकारी भरें' : 'Please fill in this field';
+    el.setCustomValidity(error);
+  }
+  if (!form.reportValidity()) return;
+  const product = v.product !== 'Others' ? v.product : 'अन्य किस्म' + (v.variety ? ` (${v.variety})` : '');
+  const message = `नमस्ते श्री राम एग्री बायोटेक,
+
+मुझे आपके उत्पाद की बुकिंग करनी है।
+
+नाम: ${v.name}
+मोबाइल नंबर: ${v.mobile}
+उत्पाद: ${product}
+मात्रा: ${v.quantity} पौधे
+डिलीवरी का पता: ${v.village}, जिला ${v.district}, ${v.state} - ${v.pin}
+
+कृपया उपलब्धता और कीमत की जानकारी दें।
+
+धन्यवाद।`;
+  fallback.href = 'https://wa.me/917905814984?text=' + encodeURIComponent(message);
+  fallback.hidden = false;
+  window.open(fallback.href, '_blank', 'noopener');
+};
+
+$('#viewer').addEventListener('click', e => { if (e.target.id === 'viewer') e.target.close(); });
